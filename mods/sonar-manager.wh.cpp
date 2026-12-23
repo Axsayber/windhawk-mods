@@ -2,7 +2,7 @@
 // @id              sonar-manager
 // @name            Sonar Manager
 // @description     Switches the SteelSeries Sonar game-channel preset automatically for running games (auto-match or Games list triggers)
-// @version         1.0
+// @version         1.1
 // @author          Axsayber
 // @github          https://github.com/Axsayber
 // @include         windhawk.exe
@@ -52,19 +52,20 @@
         processes, so utilities whose name collides with a game can never
         capture a preset.
 
-    - writePresetAudioSettings: true
+    - writePresetAudioSettings: false
       $name: Write audio settings into presets
       $description: >-
-        When on, the mod stores this game's volume boost / smart volume and
-        spatial audio values in its Sonar preset — but only at the moment it
-        switches to that preset. On by default; turn off if you want your
+        Off by default. When on, the mod stores this game's volume boost /
+        smart volume and spatial audio values in its Sonar preset — but only
+        at the moment it switches to that preset. Turn it on to keep your
+        presets in sync with these settings; leave it off if you want your
         manual sound edits in Sonar to be left alone entirely, so only the
         preset switch happens and fields inside presets are never modified.
 
-    - fixDiscordEcho: true
+    - fixDiscordEcho: false
       $name: Fix Discord screen share echo
       $description: >-
-        On by default. While on and while Discord is running, mutes Discord's
+        Off by default. While on and while Discord is running, mutes Discord's
         playback sessions only on Sonar's "SteelSeries Sonar - Microphone"
         output device; no other device is touched. This removes the doubled
         microphone audio viewers hear when you share your screen with sound.
@@ -87,14 +88,15 @@
           - "": Default (follow global)
           - on: On
           - off: Off
-      - volumeBoostDb: 0
+      - volumeBoostDb: -1
         $name: Volume boost (dB)
         $description: >-
-          Per-game override for Sonar's Volume Boost Gain, in dB (0–12).
+          Per-game override for Sonar's Volume Boost Gain, in dB (-1–12).
           Applied to this game's preset whenever the mod switches to it.
-          0 means no boost.
+          Leave at -1 to follow the global Volume boost setting below; 0
+          means no boost for this game.
         #! $format: slider
-        #! $min: 0
+        #! $min: -1
         #! $max: 12
       - smartVolume: ""
         $name: Smart volume
@@ -255,6 +257,8 @@ Watches running processes and switches the **game channel** preset in
 SteelSeries Sonar to match the game you are playing. When no mapped game is
 running, it can restore a default preset (or leave Sonar alone).
 
+![Sonar Manager — how it works](https://raw.githubusercontent.com/Axsayber/windhawk-mods/main/mods/images/sonar-manager-how-it-works.png)
+
 ## How it works
 
 - Runs as a Windhawk *tool mod* in its own `windhawk.exe` process — nothing is
@@ -270,11 +274,12 @@ running, it can restore a default preset (or leave Sonar alone).
 - **Automatic game matching** (on by default) — recognizes running games
   without any configuration: the mod compares each process's executable name
   and its ProductName/FileDescription version info against your Sonar game
-  presets. A preset is chosen when a recognizable game word (4+ characters,
-  e.g. "valorant", "minecraft", "warzone") appears in the exe or product name;
-  ambiguous matches are skipped instead of guessing. Short names like
-  `cs2.exe` can't be matched automatically — add them with a Process trigger
-  in the Games list.
+  presets. A built-in alias table maps popular games to their exe names, so
+  even short names like `cs2.exe` are recognized automatically; longer names
+  match on recognizable game words (e.g. "valorant", "minecraft") and on
+  fuzzy name similarity with a minimum score. When two presets tie for the
+  same running process, the first one in Sonar's list wins — use a Process
+  trigger to pick a specific preset when that matters.
 - **Games list (per-game setup)** — add one row per game with the **+** button:
   - The **Game** field takes the name of a Sonar game preset; matching ignores
     case. On Windhawk 2.0+ your current presets are also offered as a dropdown.
@@ -304,29 +309,34 @@ running, it can restore a default preset (or leave Sonar alone).
   Boost Gain (0–12 dB, written to the preset's `generalGain`) and Smart
   Volume on/off + level (written into `smartVolume`). Applied when the mod
   switches to a preset; nothing is written when values already match. The
-  **Write audio settings into presets** toggle (in *General*, on by default)
-  can turn these writes off entirely — then only the preset switch happens and
-  fields inside your Sonar presets are never modified.
+  **Write audio settings into presets** toggle (in *General*, off by default)
+  turns these writes on or off entirely — with it off, only the preset switch
+  happens and fields inside your Sonar presets are never modified. Values
+  written this way live inside the Sonar preset itself, so they stay in Sonar
+  even after the mod is disabled or uninstalled.
 - **Microphone processing** — a separate section that writes into the
   microphone preset currently selected in Sonar: Noise Gate (on/off, an
   "automatically compute the threshold" toggle and a manual threshold in dB,
   Sonar's own default is -60), ClearCast AI noise cancellation with an
   intensity slider and the Compressor with its level slider. Applied on every
-  pass; nothing is written when values already match. Turn **Apply microphone
-  settings** off to leave your microphone effects untouched.
+  pass; nothing is written when values already match. Values written this way
+  live inside the Sonar preset itself, so they stay in Sonar even after the
+  mod is disabled or uninstalled. Turn **Apply microphone settings** off to
+  leave your microphone effects untouched.
 - **Default preset** — applied to the game channel when no mapped game is
   running. Leave empty to never touch Sonar outside games.
 - **Check interval (seconds)** — the master lever of every periodic activity:
   how often processes are scanned, Sonar is synced and microphone settings are
   applied, and how often Discord's echo fix refreshes its mutes (2–300).
-- **Fix Discord screen share echo** — on by default. While on and while
+- **Fix Discord screen share echo** — off by default. While on and while
   Discord is running, the mod mutes Discord's *playback* sessions only on the
   `SteelSeries Sonar - Microphone` output device; it only acts while your
   default output device is part of the SteelSeries stack. Viewers of a screen
   share then hear your voice once instead of twice. Your microphone input in
   Discord is never touched, so you stay audible in voice channels. Manual mutes
   are respected; turning the option off restores everything the mod muted —
-  even after a restart.
+  even after a restart. The muting is scoped strictly to the Sonar microphone
+  device, so it stays opt-in and never affects other output devices.
 
 ## Notes
 
@@ -343,7 +353,7 @@ running, it can restore a default preset (or leave Sonar alone).
 #include <tlhelp32.h>
 #include <iphlpapi.h>
 #include <audiopolicy.h>
-#include <endpointvolume.h>
+
 #include <mmdeviceapi.h>
 #include <functiondiscoverykeys_devpkey.h>
 #include <wrl/client.h>
@@ -362,9 +372,7 @@ running, it can restore a default preset (or leave Sonar alone).
 
 using Microsoft::WRL::ComPtr;
 
-#pragma comment(lib, "wininet.lib")
-#pragma comment(lib, "iphlpapi.lib")
-#pragma comment(lib, "version.lib")
+// Libraries are linked via @compilerOptions in the metadata above.
 
 namespace {
 
@@ -380,21 +388,11 @@ struct Preset {
 
 struct Mapping {
     std::wstring exe;      // e.g. L"cs2.exe"
-    std::wstring preset;   // Sonar game-channel preset name
+    std::wstring preset;   // Sonar game-channel preset: its ID or name
     std::wstring spatial;  // per-game spatial audio override: "", "on", "off"
     int volBoost = -1;     // per-game Volume Boost Gain in dB (-1 = follow global)
     std::wstring smartVol;  // per-game smart volume override: "", "on", "off"
 };
-
-std::string Utf8(const std::wstring& text) {
-    if (text.empty()) return {};
-    int size = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), (int)text.size(),
-                                   nullptr, 0, nullptr, nullptr);
-    std::string result(size, '\0');
-    WideCharToMultiByte(CP_UTF8, 0, text.c_str(), (int)text.size(),
-                        result.data(), size, nullptr, nullptr);
-    return result;
-}
 
 std::wstring FromUtf8(const std::string& bytes) {
     if (bytes.empty()) return {};
@@ -866,7 +864,7 @@ struct Settings {
     int clearcastAiIntensity = 90;     // noiseCancelingState.value as percent (0-100)
     bool compressorEnabled = false;    // volumeStabilizerState.enabled
     int compressorLevel = 0;           // volumeStabilizerState.value as percent (0-100)
-    bool writePresetAudioSettings = true;   // store audio fields when switching presets
+    bool writePresetAudioSettings = false;  // store audio fields when switching presets
     std::wstring defaultPreset;    // applied when no game is running
     std::unordered_set<std::wstring> excludedProcesses;  // lowercased exe names, no extension
     DWORD intervalMs = 5000;
@@ -899,22 +897,11 @@ Settings ReadSettings() {
             Wh_GetStringSetting(L"games[%d].spatial", i));
         std::wstring spatial = spatialPtr ? spatialPtr : L"";
         if (spatialPtr) Wh_FreeStringSetting(spatialPtr);
-        // Read volume boost as a string so that "key missing" stays
-        // distinguishable from an explicit 0: Wh_GetIntSetting returns 0 for
-        // both, which would make the end-of-array check below spin forever.
-        wchar_t* volBoostPtr = const_cast<wchar_t*>(
-            Wh_GetStringSetting(L"games[%d].volumeBoostDb", i));
-        std::wstring volBoostStr = Trim(volBoostPtr ? volBoostPtr : L"");
-        if (volBoostPtr) Wh_FreeStringSetting(volBoostPtr);
-        int volBoost = -1;  // missing or unparsable: follow the global value
-        if (!volBoostStr.empty()) {
-            bool numeric = true;
-            long parsed = 0;
-            for (wchar_t c : volBoostStr) {
-                if (c < L'0' || c > L'9') { numeric = false; break; }
-                parsed = parsed * 10 + (c - L'0');
-            }
-            if (numeric) volBoost = static_cast<int>(parsed);
+        // volumeBoostDb is a number: read it as an int. The end-of-array check
+        // below uses only the string fields, so an int read cannot break it.
+        LONG volBoost = Wh_GetIntSetting(L"games[%d].volumeBoostDb", i);
+        if (volBoost < -1 || volBoost > 12) {
+            volBoost = -1;  // out of range means "follow the global value"
         }
         wchar_t* smartVolPtr = const_cast<wchar_t*>(
             Wh_GetStringSetting(L"games[%d].smartVolume", i));
@@ -931,9 +918,6 @@ Settings ReadSettings() {
         if (_wcsicmp(smartVol.c_str(), L"on") != 0 &&
             _wcsicmp(smartVol.c_str(), L"off") != 0) {
             smartVol.clear();  // anything else means "follow the global setting"
-        }
-        if (volBoost != -1 && (volBoost < 0 || volBoost > 12)) {
-            volBoost = -1;  // out of range means "follow the global value"
         }
         // End-of-array test uses only the string fields: the engine writes
         // schema defaults for every array slot, so an int-based existence
@@ -1034,7 +1018,7 @@ Settings ReadSettings() {
 HANDLE g_stopEvent;
 HANDLE g_wakeEvent;       // auto-reset; signaled when settings change
 HANDLE g_echoWakeEvent;   // auto-reset; same, for the echo-fix thread only
-volatile bool g_stopRequested = false;
+std::atomic<bool> g_stopRequested{false};
 HANDLE g_workerThread;
 HANDLE g_echoFixThread;
 
@@ -1043,69 +1027,74 @@ HANDLE g_echoFixThread;
 // older compilers don't have, so the options are written directly to local
 // storage under ::wh_select_option::<path>::<value> with Wh_SetStringValue /
 // Wh_DeleteValue, which every version has. The list of values published per
-// path is kept in local storage as well (one key per path), so stale options
-// are cleaned up on the next refresh even after a mod restart — the store
-// itself can't be listed.
+// path is kept in local storage too — one key per item plus a count, the same
+// way the echo-fix mute records are stored — so stale options are cleaned up
+// on the next refresh even after a mod restart (the store itself can't be
+// listed). One value per key also survives portable Windhawk intact, which
+// collapses line breaks in strings stored as a single blob.
 
 void PublishDynamicSelectOptions(
     PCWSTR settingPath,
     const std::vector<std::pair<std::wstring, std::wstring>>& options) {
     std::wstring path = settingPath ? settingPath : L"";
-    std::wstring blobKey = L"::wh_select_option_list::" + path;
+    wchar_t countKey[512];
+    _snwprintf(countKey, ARRAYSIZE(countKey), L"::wh_select_option_count::%s",
+               path.c_str());
+    const int knownCount = Wh_GetIntValue(countKey, 0);
 
     // Remove the values published by the previous refresh.
-    wchar_t known[4096];
-    size_t len = Wh_GetStringValue(blobKey.c_str(), known, ARRAYSIZE(known));
-    if (len > 0) {
-        std::wstring blob(known);
-        size_t start = 0;
-        while (start <= blob.size()) {
-            size_t sep = blob.find(L'\n', start);
-            std::wstring value = blob.substr(
-                start,
-                sep == std::wstring::npos ? std::wstring::npos : sep - start);
-            if (!value.empty()) {
-                std::wstring name =
-                    L"::wh_select_option::" + path + L"::" + value;
-                Wh_DeleteValue(name.c_str());
-            }
-            if (sep == std::wstring::npos) break;
-            start = sep + 1;
+    for (int i = 0; i < knownCount; i++) {
+        wchar_t itemKey[512];
+        _snwprintf(itemKey, ARRAYSIZE(itemKey),
+                   L"::wh_select_option_list::%s::%d", path.c_str(), i);
+        wchar_t value[256];
+        if (Wh_GetStringValue(itemKey, value, ARRAYSIZE(value)) > 0) {
+            std::wstring name =
+                L"::wh_select_option::" + path + L"::" + value;
+            Wh_DeleteValue(name.c_str());
         }
     }
 
-    // Publish the new set and remember it for the next refresh. Empty values
-    // are valid options but can't round-trip through the blob, so they are
-    // re-published on every refresh instead of being tracked there.
-    std::wstring blob;
+    // Publish the new set and remember it for the next refresh. Option values
+    // are Sonar preset IDs (or "" for "none"), never display names, so a name
+    // containing "=" or a line break can't corrupt a stored key.
+    int index = 0;
     for (const auto& option : options) {
         const std::wstring& value = option.first;
         std::wstring name = L"::wh_select_option::" + path + L"::" + value;
         Wh_SetStringValue(name.c_str(), option.second.c_str());
-        if (!value.empty()) {
-            if (!blob.empty()) blob += L'\n';
-            blob += value;
-        }
+        wchar_t itemKey[512];
+        _snwprintf(itemKey, ARRAYSIZE(itemKey),
+                   L"::wh_select_option_list::%s::%d", path.c_str(), index);
+        Wh_SetStringValue(itemKey, value.c_str());
+        ++index;
     }
-    Wh_SetStringValue(blobKey.c_str(), blob.c_str());
+    Wh_SetIntValue(countKey, index);
 }
 
 // Fills the Games list and Default preset dropdowns with Sonar's current game
-// presets, so the UI offers a real choice instead of free text. Only rewritten
-// when the preset set actually changes. On Windhawk 1.x these fields render as
-// plain text boxes; the published options only become dropdowns on 2.0+.
+// presets, so the UI offers a real choice instead of free text. Option values
+// are preset IDs (stable across renames), labels are the display names. Only
+// rewritten when the preset set actually changes. On Windhawk 1.x these fields
+// render as plain text boxes; the published options only become dropdowns on
+// 2.0+.
 void RefreshGamePresetOptions(const std::vector<Preset>& presets) {
-    static std::vector<std::wstring> lastNames;
-    std::vector<std::wstring> names;
+    static std::vector<std::wstring> lastKeys;  // id + name per game preset
+    std::vector<std::wstring> keys;
     for (const auto& preset : presets) {
-        if (preset.device == "game") names.push_back(preset.name);
+        if (preset.device != "game") continue;
+        std::wstring key = FromUtf8(preset.id);
+        key.push_back(L'\x1');  // separator that can't appear in an ID/name
+        key += preset.name;     // names included so a rename refreshes labels
+        keys.push_back(std::move(key));
     }
-    if (names == lastNames) return;  // unchanged since the previous refresh
-    lastNames = names;
+    if (keys == lastKeys) return;  // unchanged since the previous refresh
+    lastKeys = std::move(keys);
 
     std::vector<std::pair<std::wstring, std::wstring>> gameOptions;
-    for (const auto& name : names) {
-        gameOptions.emplace_back(name, name);
+    for (const auto& preset : presets) {
+        if (preset.device != "game") continue;
+        gameOptions.emplace_back(FromUtf8(preset.id), preset.name);
     }
     PublishDynamicSelectOptions(L"games.preset", gameOptions);
 
@@ -1117,11 +1106,18 @@ void RefreshGamePresetOptions(const std::vector<Preset>& presets) {
                                 defaultOptions);
 }
 
+// True when a configured preset reference — a dropdown value (Sonar preset ID)
+// or a legacy free-text name — points at this preset.
+bool SamePresetKey(const std::wstring& key, const Preset& preset) {
+    return _wcsicmp(key.c_str(), FromUtf8(preset.id).c_str()) == 0 ||
+           _wcsicmp(key.c_str(), preset.name.c_str()) == 0;
+}
+
+// Finds a game-channel preset by ID or (legacy) name.
 bool FindGamePreset(const std::vector<Preset>& presets,
-                    const std::wstring& name, Preset* out) {
+                    const std::wstring& key, Preset* out) {
     for (const auto& preset : presets) {
-        if (preset.device == "game" &&
-            _wcsicmp(preset.name.c_str(), name.c_str()) == 0) {
+        if (preset.device == "game" && SamePresetKey(key, preset)) {
             *out = preset;
             return true;
         }
@@ -1280,7 +1276,7 @@ const std::vector<std::wstring>& PresetExeAliases(const std::wstring& normalized
             L"Grounded\tmaine\n"
             L"Guild Wars 2\tgw2\n"
             L"Hell Let Loose\thll\n"
-            L"Hell Let Loose: Vietnam\thll\n"
+            L"Hell Let Loose: Vietnam\thllvietnam\n"
             L"Mortal Kombat 1\tmk1|mortalkombat\n"
             L"NBA 2K24\tnba2k\n"
             L"No Man's Sky\tnms\n"
@@ -1297,8 +1293,8 @@ const std::vector<std::wstring>& PresetExeAliases(const std::wstring& normalized
             L"Team Fortress 2\thl2tf|hl2\n"
             L"The Elder Scrolls Online\teso64|eso\n"
             L"The First Berserker: Khazan\tkhazan|bbq\n"
-            L"The Last of Us Part II Remastered\ttlou2|tlou\n"
-            L"The last of us Part I\ttlou|part1\n"
+            L"The Last of Us Part II Remastered\ttlou2\n"
+            L"The last of us Part I\ttlou1|thelastofuspart1\n"
             L"The Outlast Trials\tolgame\n"
             L"The finals\tdiscovery\n"
             L"Throne and Liberty\ttnlpc\n"
@@ -1322,7 +1318,6 @@ const std::vector<std::wstring>& PresetExeAliases(const std::wstring& normalized
             L"Dragon Age™: The Veilguard\tveilguard|dragonagetheveilguard\n"
             L"Dragon Quest III HD-2D Remake\tdqiii\n"
             L"Dragon Quest VII Reimagined\tdq7r\n"
-            L"EA Sports FC™ 27\teasfc27|fc27\n"
             L"Enotria: The last song\tenotria\n"
             L"FATAL FURY: City of the Wolves\tcotw\n"
             L"Far Far West\tfarfarwest\n"
@@ -1361,7 +1356,7 @@ const std::vector<std::wstring>& PresetExeAliases(const std::wstring& normalized
             L"LEGO® Horizon Adventures™\tglow\n"
             L"AION\taion\n"
             L"Assassin's Creed Origins\taco|acorigins\n"
-            L"Commandos: Origins\taco|acorigins\n";
+            L"Commandos: Origins\tcommandosorigins|commandos\n";
         auto* built = new std::unordered_map<std::wstring, std::vector<std::wstring>>();
         size_t index = 0;
         std::wstring line;
@@ -1503,6 +1498,28 @@ bool WithinEditDistance(const std::wstring& a, const std::wstring& b, int maxDis
     return prev[m] <= maxDist;
 }
 
+// Collects PIDs owning a visible top-level window: WS_VISIBLE and not a tool
+// window (a real app frame, possibly minimized — that still counts). Processes
+// without such windows are background utilities/services/consoles and never
+// take part in auto-matching.
+static BOOL CALLBACK VisibleWindowEnumProc(HWND hwnd, LPARAM lParam) {
+    if (IsWindowVisible(hwnd)) {
+        LONG exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        if (!(exStyle & WS_EX_TOOLWINDOW)) {
+            DWORD pid = 0;
+            GetWindowThreadProcessId(hwnd, &pid);
+            if (pid != 0) reinterpret_cast<std::unordered_set<DWORD>*>(lParam)->insert(pid);
+        }
+    }
+    return TRUE;
+}
+
+std::unordered_set<DWORD> CollectVisibleWindowPids() {
+    std::unordered_set<DWORD> pids;
+    EnumWindows(VisibleWindowEnumProc, reinterpret_cast<LPARAM>(&pids));
+    return pids;
+}
+
 // Recognizes running games without explicit mappings: compares each process's
 // exe name and version-info product/description against Sonar game preset
 // names. When `presetWhitelist` is non-null, only those presets (by name) are
@@ -1522,6 +1539,7 @@ bool AutoMatchGame(const std::vector<Preset>& presets,
     std::unordered_set<std::wstring> candidateTokens; // exe name tokens (word matching)
     std::vector<std::wstring> baseNames;        // full normalized exe names (exact)
     std::vector<std::wstring> productCandidates;  // version info (exact match only)
+    const std::unordered_set<DWORD> visiblePids = CollectVisibleWindowPids();
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot != INVALID_HANDLE_VALUE) {
         PROCESSENTRY32W entry{};
@@ -1541,6 +1559,11 @@ bool AutoMatchGame(const std::vector<Preset>& presets,
             }
             // Skip system binaries: they never carry game presets.
             if (dirLen > 0 && _wcsnicmp(exePath.c_str(), windowsDir, dirLen) == 0) {
+                continue;
+            }
+            // Skip processes without a visible window: background utilities and
+            // services must not capture a game preset through name matching.
+            if (!visiblePids.count(entry.th32ProcessID)) {
                 continue;
             }
 
@@ -1592,13 +1615,14 @@ bool AutoMatchGame(const std::vector<Preset>& presets,
         if (!IsGenericMatchWord(token)) relaxedTokens.push_back(token);
     }
 
-    // Lowercased whitelist names for O(1) case-insensitive membership tests.
+    // Lowercased whitelist entries (preset IDs or legacy names) for O(1)
+    // case-insensitive membership tests.
     std::unordered_set<std::wstring> whitelistSet;
     if (presetWhitelist) {
         for (const auto& name : *presetWhitelist) {
             std::wstring lower;
             for (wchar_t ch : name) lower.push_back((wchar_t)towlower(ch));
-            whitelistSet.insert(lower);
+            whitelistSet.insert(std::move(lower));
         }
     }
 
@@ -1607,9 +1631,13 @@ bool AutoMatchGame(const std::vector<Preset>& presets,
     for (const auto& preset : presets) {
         if (preset.device != "game") continue;
         if (presetWhitelist) {
+            // The whitelist may name the preset by its ID (dropdown value) or
+            // by a legacy free-text name — either one admits it.
+            std::wstring lowerId = FromUtf8(preset.id);
+            for (wchar_t& ch : lowerId) ch = (wchar_t)towlower(ch);
             std::wstring lowerName;
             for (wchar_t ch : preset.name) lowerName.push_back((wchar_t)towlower(ch));
-            if (!whitelistSet.count(lowerName)) {
+            if (!whitelistSet.count(lowerId) && !whitelistSet.count(lowerName)) {
                 continue;  // game not chosen in the per-game list
             }
         }
@@ -2003,8 +2031,8 @@ DWORD WINAPI WorkerThread(LPVOID) {
     }
     uint16_t port = 0;
     bool portValid = false;
-    std::wstring lastAppliedName;   // preset name currently believed active
     std::wstring lastTargetName;    // target applied on the previous pass
+    std::wstring lastAutoMatchLogged;  // auto-match log fires only on change
     std::wstring lastProblem;       // avoid repeating the same error log
     std::map<std::wstring, std::wstring> identityCache;  // exe path -> version info
 
@@ -2046,13 +2074,11 @@ DWORD WINAPI WorkerThread(LPVOID) {
         }
         lastProblem.clear();
 
-        // ---- temporary staged diagnostics (remove after verification)
-
         // Microphone processing lives on the chat capture channel, not in game
         // presets: keep it synced with its own config section every pass.
         if (!ApplyMicSettings(http, port, configsJson, selectedJson, settings)) {
-            logProblem(L"Microphone preset changed while writing its "
-                       L"settings; will retry next pass.");
+            logProblem(L"Failed to apply microphone settings; will retry "
+                       L"next pass.");
         }
 
         auto presets = ParseConfigs(configsJson);
@@ -2080,6 +2106,7 @@ DWORD WINAPI WorkerThread(LPVOID) {
         }
 
         if (MatchRunningGame(effectiveMappings, settings.excludedProcesses, &match)) {
+            lastAutoMatchLogged.clear();
             haveTarget = true;
             targetName = match.preset;
         } else if (settings.autoMatch &&
@@ -2087,14 +2114,27 @@ DWORD WINAPI WorkerThread(LPVOID) {
                                  whitelist.empty() ? nullptr : &whitelist,
                                  settings.excludedProcesses, &autoMatched)) {
             haveTarget = true;
-            Wh_Log(L"Auto-matched a running game to preset \"%s\"",
-                   autoMatched.name.c_str());
-        } else if (!settings.defaultPreset.empty()) {
-            haveTarget = true;
-            targetName = settings.defaultPreset;
+            // Log only when the match changes, not on every pass while the
+            // game keeps running.
+            if (autoMatched.name != lastAutoMatchLogged) {
+                Wh_Log(L"Auto-matched a running game to preset \"%s\"",
+                       autoMatched.name.c_str());
+                lastAutoMatchLogged = autoMatched.name;
+            }
+        } else {
+            lastAutoMatchLogged.clear();
+            if (!settings.defaultPreset.empty()) {
+                haveTarget = true;
+                targetName = settings.defaultPreset;
+            }
         }
 
-        if (!haveTarget) continue;
+        if (!haveTarget) {
+            // No game running and no default: forget the previous target so a
+            // future target always switches, even after manual changes.
+            lastTargetName.clear();
+            continue;
+        }
 
         Preset target{};
         bool targetFound = false;
@@ -2105,7 +2145,8 @@ DWORD WINAPI WorkerThread(LPVOID) {
             targetFound = true;
         }
         if (!targetFound) {
-            logProblem(L"No game-channel preset named \"" + targetName +
+            lastTargetName.clear();  // retry once the preset exists again
+            logProblem(L"No game-channel preset \"" + targetName +
                        L"\" found in Sonar.");
             continue;
         }
@@ -2118,16 +2159,16 @@ DWORD WINAPI WorkerThread(LPVOID) {
             }
         }
         if (_wcsicmp(currentName.c_str(), target.name.c_str()) == 0) {
-            lastAppliedName = currentName;
-            continue;  // already on the right preset
+            // Already on the right preset. Record it anyway, so a later manual
+            // change in Sonar is respected instead of reverted on the next pass.
+            lastTargetName = target.name;
+            continue;
         }
-        // Only switch when the target itself changes. If Sonar sits on some
-        // other preset, the user switched manually — respect that choice
-        // instead of switching back on every pass.
-        const bool targetChanged = lastTargetName.empty() ||
-            _wcsicmp(lastTargetName.c_str(), target.name.c_str()) != 0;
-        lastTargetName = target.name;
-        if (!targetChanged) continue;
+        if (_wcsicmp(lastTargetName.c_str(), target.name.c_str()) == 0) {
+            // This target was applied by an earlier pass and Sonar now sits on
+            // something else: the user switched by hand — respect that choice.
+            continue;
+        }
 
         // Preset fields are only written at the moment of switching to a
         // preset, so manual edits made in Sonar while staying on one are
@@ -2137,8 +2178,7 @@ DWORD WINAPI WorkerThread(LPVOID) {
             bool haveSpatialOverride = false;
             bool spatialOn = settings.spatialAudio;
             for (const auto& entry : settings.games) {
-                if (!entry.spatial.empty() &&
-                    _wcsicmp(entry.preset.c_str(), target.name.c_str()) == 0) {
+                if (!entry.spatial.empty() && SamePresetKey(entry.preset, target)) {
                     spatialOn = (_wcsicmp(entry.spatial.c_str(), L"on") == 0);
                     haveSpatialOverride = true;
                     break;
@@ -2154,7 +2194,7 @@ DWORD WINAPI WorkerThread(LPVOID) {
             int effBoostDb = settings.volumeBoostDb;
             bool effSmartOn = settings.smartVolumeEnabled;
             for (const auto& entry : settings.games) {
-                if (_wcsicmp(entry.preset.c_str(), target.name.c_str()) != 0) continue;
+                if (!SamePresetKey(entry.preset, target)) continue;
                 if (entry.volBoost >= 0) effBoostDb = entry.volBoost;
                 if (!entry.smartVol.empty()) {
                     effSmartOn = (_wcsicmp(entry.smartVol.c_str(), L"on") == 0);
@@ -2169,7 +2209,9 @@ DWORD WINAPI WorkerThread(LPVOID) {
         if (http.Put(port, path)) {
             Wh_Log(L"Switched game channel to \"%s\" (%s)", target.name.c_str(),
                    target.id.c_str());
-            lastAppliedName = target.name;
+            // Record the target only after a successful switch: a failed PUT
+            // must be retried on the next pass.
+            lastTargetName = target.name;
         } else {
             logProblem(L"Failed to switch Sonar preset to \"" + targetName +
                        L"\"; will retry.");
@@ -2389,15 +2431,10 @@ void ApplyEchoFix(EchoFixState& state) {
 
     std::set<std::wstring> seenKeys;
     MuteDiscordSessionsOn(target, discordPids, state, seenKeys);
-    // Forget keys whose sessions are gone (e.g. Discord was closed).
-    for (auto it = state.mutedSessions.begin();
-         it != state.mutedSessions.end();) {
-        if (seenKeys.count(*it) == 0) {
-            it = state.mutedSessions.erase(it);
-        } else {
-            ++it;
-        }
-    }
+    // Keys whose sessions are gone (e.g. Discord was closed) stay recorded:
+    // Windows remembers the mute and can restore it when an app reopens this
+    // device, so a record is only dropped once its session could actually be
+    // unmuted (see RestoreEchoFix).
     // Remember our mutes in local storage so they can be undone even after a
     // Windhawk or mod restart — but only when the set actually changed.
     if (state.mutedSessions != state.persistedMutes) {
@@ -2413,6 +2450,7 @@ void RestoreEchoFix(EchoFixState& state) {
     const bool haveEnumerator = SUCCEEDED(CoCreateInstance(
         __uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
         IID_PPV_ARGS(&enumerator)));
+    std::set<std::wstring> resolvedKeys;  // keys whose session was handled
     for (const std::wstring& key : state.mutedSessions) {
         if (!haveEnumerator) break;
         size_t sep = key.find(L'|');
@@ -2459,12 +2497,20 @@ void RestoreEchoFix(EchoFixState& state) {
                 Wh_Log(L"Echo fix: unmuted a Discord session on \"%s\"",
                        AudioDeviceName(device.Get()).c_str());
             }
+            resolvedKeys.insert(key);  // session found and handled
             break;
         }
     }
-    state.mutedSessions.clear();
-    PersistEchoMutes(state.mutedSessions);  // forget the stored mutes too
-    state.persistedMutes.clear();
+    // Records whose device or session could not be found stay in storage:
+    // Windows may still remember the mute and restore it when an app reopens
+    // this device, so they are retried on a later pass instead of dropped.
+    for (const std::wstring& key : resolvedKeys) {
+        state.mutedSessions.erase(key);
+    }
+    if (state.mutedSessions != state.persistedMutes) {
+        PersistEchoMutes(state.mutedSessions);
+        state.persistedMutes = state.mutedSessions;
+    }
 }
 
 DWORD WINAPI EchoFixThread(LPVOID) {
