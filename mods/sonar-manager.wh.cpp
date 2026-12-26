@@ -1591,6 +1591,14 @@ bool AutoMatchGame(const std::vector<Preset>& presets,
         entry.dwSize = sizeof(entry);
         for (BOOL more = Process32FirstW(snapshot, &entry); more;
              more = Process32NextW(snapshot, &entry)) {
+            // Skip processes without a visible window first: background
+            // utilities and services must not capture a game preset through
+            // name matching, and testing this before OpenProcess avoids
+            // querying the image path of every invisible process — the vast
+            // majority on a busy system.
+            if (!visiblePids.count(entry.th32ProcessID)) {
+                continue;
+            }
             std::wstring exePath(entry.szExeFile);
             HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,
                                          FALSE, entry.th32ProcessID);
@@ -1606,12 +1614,6 @@ bool AutoMatchGame(const std::vector<Preset>& presets,
             if (dirLen > 0 && _wcsnicmp(exePath.c_str(), windowsDir, dirLen) == 0) {
                 continue;
             }
-            // Skip processes without a visible window: background utilities and
-            // services must not capture a game preset through name matching.
-            if (!visiblePids.count(entry.th32ProcessID)) {
-                continue;
-            }
-
             size_t slash = exePath.find_last_of(L"\\/");
             std::wstring base =
                 slash == std::wstring::npos ? exePath : exePath.substr(slash + 1);
